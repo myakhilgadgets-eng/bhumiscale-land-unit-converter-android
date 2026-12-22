@@ -1,0 +1,6 @@
+{
+  "name": "BhumiScale",
+  "description": "Offline-ready state-wise Indian land unit converter (bigha, guntha, sq ft, acre, katha, cent, kanal, marla) with length, weight, area, and temperature converters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
