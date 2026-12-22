@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ads.Ads
 import com.example.data.AppStrings
 import com.example.data.LandUnitsData
 import com.example.data.LocalizedStrings
@@ -268,6 +273,15 @@ fun AboutUsSheet(
                     }
                 }
 
+                // Shown only where consent rules require a way to change the ad choice
+                if (Ads.privacyOptionsRequired) {
+                    TextButton(
+                        onClick = { context.findActivity()?.let(Ads::showPrivacyOptions) }
+                    ) {
+                        Text(text = "Ad privacy settings", color = c.primaryAccent)
+                    }
+                }
+
                 // Verification disclaimer block
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -388,4 +402,10 @@ private fun AboutFeatureRow(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

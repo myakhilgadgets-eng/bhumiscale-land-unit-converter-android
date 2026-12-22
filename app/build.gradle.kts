@@ -3,6 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Debug builds and -PtestAds builds show Google's test banner, never live ads.
+val testBanner = "ca-app-pub-3940256099942544/9214589741"
+val liveBanner = "ca-app-pub-4587561158145695/9612018590"
+val useTestAds = providers.gradleProperty("testAds").isPresent
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -11,8 +16,8 @@ android {
         applicationId = "com.aistudio.bhumiscale.krmvqt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -27,6 +32,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "BANNER_AD_UNIT", "\"${if (useTestAds) testBanner else liveBanner}\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -34,6 +40,7 @@ android {
             signingConfig = signingConfigs.getByName("debugConfig")
         }
         debug {
+            buildConfigField("String", "BANNER_AD_UNIT", "\"$testBanner\"")
             signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
@@ -45,6 +52,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -61,5 +69,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.play.services.ads)
+    implementation(libs.user.messaging.platform)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

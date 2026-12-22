@@ -1,5 +1,8 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.example.ads.BannerAd
+import com.example.ads.Ads
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -155,15 +158,25 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
                     )
                 },
                 bottomBar = {
-                    if (!isExpanded) {
-                        BottomConverterBar(
-                            activeTab = state.activeTab,
-                            strings = strings,
-                            onSelectTab = { tab ->
-                                viewModel.selectTab(tab)
-                                scope.launch { scrollState.scrollTo(0) }
-                            }
-                        )
+                    Column(modifier = Modifier.background(c.background)) {
+                        if (!state.showSplash && Ads.ready) {
+                            HorizontalDivider(color = c.borderSubtle, thickness = 1.dp)
+                            BannerAd(
+                                modifier = Modifier
+                                    .then(if (isExpanded) Modifier.navigationBarsPadding() else Modifier)
+                                    .padding(bottom = if (isExpanded) 0.dp else 8.dp)
+                            )
+                        }
+                        if (!isExpanded) {
+                            BottomConverterBar(
+                                activeTab = state.activeTab,
+                                strings = strings,
+                                onSelectTab = { tab ->
+                                    viewModel.selectTab(tab)
+                                    scope.launch { scrollState.scrollTo(0) }
+                                }
+                            )
+                        }
                     }
                 }
             ) { innerPadding ->
