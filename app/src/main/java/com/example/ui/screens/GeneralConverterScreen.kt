@@ -204,7 +204,10 @@ fun GeneralConverterScreen(
                 Text(
                     text = if (isTemp) strings.thermalScaleLabel else strings.unitsAvailableFormat(linearList.size),
                     style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceSecondary
+                    color = c.onSurfaceSecondary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
                 )
                 PrecisionSelector(
                     precision = precision,

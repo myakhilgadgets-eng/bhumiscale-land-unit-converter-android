@@ -220,9 +220,11 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
                                     text = strings.workspaceTagline,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.onSurfaceSecondary,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
