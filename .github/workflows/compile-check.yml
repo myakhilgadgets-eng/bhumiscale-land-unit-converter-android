@@ -1,21 +1,160 @@
-name: Compile check
+name: Build & Sign Release AAB / APK
+
 on:
   push:
     branches: [ci-compile-check]
+
 jobs:
-  check:
+  release-build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Throwaway test key
+        run: |
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/t.jks" -storepass testpass123 -keypass testpass123 -alias test -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI Test"
+          {
+            echo "RELEASE_KEYSTORE_BASE64=$(base64 -w0 "$RUNNER_TEMP/t.jks")"
+            echo "RELEASE_KEYSTORE_PASSWORD=testpass123"
+            echo "RELEASE_KEY_ALIAS=test"
+            echo "RELEASE_KEY_PASSWORD=testpass123"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify release signing secrets
+        env:
+          KEYSTORE_B64: ${{ env.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ env.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KEYSTORE_B64" ] && missing="$missing RELEASE_KEYSTORE_BASE64"
+          [ -z "$STORE_PASS" ] && missing="$missing RELEASE_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && missing="$missing RELEASE_KEY_ALIAS"
+          [ -z "$KEY_PASS" ] && missing="$missing RELEASE_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets:$missing"
+            echo "Add them in Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build with throwaway debug key
+
+      - name: Ensure Android SDK 36 platform and build-tools
         run: |
-          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Android Debug,O=Android,C=US"
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore debug keystore for Gradle release task (temporary, stripped before re-sign)
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              keytool -genkeypair -noprompt -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Decode and validate release keystore
+        env:
+          KEYSTORE_B64: ${{ env.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
+        run: |
+          KEYSTORE="${{ runner.temp }}/release.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > /dev/null
+          echo "Release keystore and alias verified."
+
+      - name: Build release AAB and APK
+        run: |
+          chmod +x gradlew
           ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Re-sign AAB with release upload key
+        env:
+          KEYSTORE: ${{ runner.temp }}/release.jks
+          STORE_PASS: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ env.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p signed
+          AAB_IN="app/build/outputs/bundle/release/app-release.aab"
+          AAB_OUT="signed/BhumiScale-release.aab"
+          cp "$AAB_IN" "$AAB_OUT"
+
+          # Strip any existing debug signature entries before signing with the release key
+          zip -d "$AAB_OUT" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore "$KEYSTORE" \
+            -storepass:env STORE_PASS \
+            -keypass:env KEY_PASS \
+            "$AAB_OUT" "$KEY_ALIAS"
+
+          jarsigner -verify -strict "$AAB_OUT" || jarsigner -verify "$AAB_OUT"
+
+          CERT_INFO=$(keytool -printcert -jarfile "$AAB_OUT")
+          echo "$CERT_INFO"
+          if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+            echo "::error::AAB is still signed with Android Debug key!"
+            exit 1
+          fi
+
+      - name: Re-sign and zipalign release APK
+        env:
+          KEYSTORE: ${{ runner.temp }}/release.jks
+          STORE_PASS: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ env.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p signed
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            APK_IN="app/build/outputs/apk/release/app-release.apk"
+          else
+            APK_IN="app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          APK_STRIPPED="signed/tmp-stripped.apk"
+          APK_ALIGNED="signed/tmp-aligned.apk"
+          APK_OUT="signed/BhumiScale-release.apk"
+
+          cp "$APK_IN" "$APK_STRIPPED"
+          zip -d "$APK_STRIPPED" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT_DIR=$(ls -d "${SDK_ROOT}/build-tools/"* | sort -V | tail -n 1)
+          "$BT_DIR/zipalign" -f -p 4 "$APK_STRIPPED" "$APK_ALIGNED"
+          "$BT_DIR/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-pass env:STORE_PASS \
+            --key-pass env:KEY_PASS \
+            --ks-key-alias "$KEY_ALIAS" \
+            --out "$APK_OUT" \
+            "$APK_ALIGNED"
+
+          "$BT_DIR/apksigner" verify --print-certs "$APK_OUT"
+          rm -f "$APK_STRIPPED" "$APK_ALIGNED"
+
+      - name: Clean up temporary keystores
+        if: always()
+        run: rm -f "${{ runner.temp }}/release.jks" debug.keystore
+
