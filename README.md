@@ -28,3 +28,23 @@ Requires JDK 21 and Android SDK 36.
 ```bash
 ./gradlew assembleDebug
 ```
+
+## Release Build (Play Store AAB via GitHub Actions)
+
+The workflow at `.github/workflows/android-release.yml` builds and signs both a Google Play `.aab` bundle and an installable `.apk` without needing Android Studio locally.
+
+1. Generate an upload keystore (once):
+   ```bash
+   keytool -genkeypair -v -keystore release.jks -alias bhumiscale-upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Base64-encode it:
+   - Linux/macOS: `base64 -w 0 release.jks` (or `base64 -i release.jks | tr -d '\n'`)
+   - Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`
+3. Add these 4 secrets under **GitHub Repo → Settings → Secrets and variables → Actions**:
+   - `RELEASE_KEYSTORE_BASE64`
+   - `RELEASE_KEYSTORE_PASSWORD`
+   - `RELEASE_KEY_ALIAS`
+   - `RELEASE_KEY_PASSWORD`
+4. Open the **Actions** tab → **Build & Sign Release AAB / APK** → **Run workflow** (or push a tag like `v1.0`).
+5. Download `BhumiScale-release-AAB` and upload `BhumiScale-release.aab` to Google Play Console.
+
