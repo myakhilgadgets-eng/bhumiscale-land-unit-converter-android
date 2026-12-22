@@ -23,4 +23,4 @@ The app is a general utility and collects no data from anyone, including childre
 Any change to this policy will be posted on this page with a new date.
 
 ## Contact
-contact@akhileshchaudhari.com
+info@akhileshchaudhari.com
