@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.border
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,12 +57,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.CustomUnitOverride
 import com.example.data.LandUnitsData
 import com.example.data.LocalizedStrings
 import com.example.ui.ReloadRequest
 import com.example.ui.components.ConvertedResultBox
+import com.example.ui.components.CostBreakdown
+import com.example.ui.components.CostEstimatorSection
 import com.example.ui.components.DropdownOption
 import com.example.ui.components.EquivalentRowItem
+import com.example.ui.components.IrregularPlotCard
 import com.example.ui.components.MonoNumberField
 import com.example.ui.components.PlotScaleVisualizer
 import com.example.ui.components.PrecisionSelector
@@ -73,6 +79,7 @@ import com.example.ui.components.UnitDropdownSelector
 import com.example.ui.theme.BhumiTheme
 import com.example.ui.theme.IbmPlexMono
 import com.example.utils.FormatUtils
+import com.example.utils.IrregularPlotMath
 import com.example.utils.PlotReportData
 import com.example.utils.ReportExporter
 import kotlinx.coroutines.delay
@@ -83,10 +90,12 @@ import kotlin.math.max
 fun LandConverterScreen(
     stateId: String,
     precision: Int,
+    customOverrides: Map<String, CustomUnitOverride>,
     strings: LocalizedStrings,
     reloadRequest: ReloadRequest?,
     onReloadConsumed: () -> Unit,
     onStateChange: (String) -> Unit,
+    onOpenCustomRatio: () -> Unit,
     onPrecisionChange: (Int) -> Unit,
     onShowMessage: (String) -> Unit,
     onSaveEntry: (
@@ -109,10 +118,17 @@ fun LandConverterScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
-    val activeState = remember(stateId) { LandUnitsData.getStateById(stateId) }
+    val baseState = remember(stateId) { LandUnitsData.getStateById(stateId) }
+    val activeState = remember(baseState, customOverrides) {
+        LandUnitsData.applyOverrides(baseState, customOverrides)
+    }
+    val activeStateOverrideCount = remember(baseState.id, customOverrides) {
+        customOverrides.values.count { it.stateId == baseState.id }
+    }
+    val taxPreset = remember(baseState.id) { LandUnitsData.getTaxPresetForState(baseState.id) }
     val defaultCompound = remember(activeState.id) { LandUnitsData.getCompoundDefaultUnits(activeState) }
 
-    var inputMode by rememberSaveable { mutableStateOf("area") } // "area" | "dimensions" | "compound"
+    var inputMode by rememberSaveable { mutableStateOf("area") } // "area" | "dimensions" | "irregular" | "compound"
     var fromUnitId by rememberSaveable { mutableStateOf(activeState.defaultFrom) }
     var toUnitId by rememberSaveable { mutableStateOf(activeState.defaultTo) }
     var areaText by rememberSaveable { mutableStateOf("1") }
@@ -122,6 +138,14 @@ fun LandConverterScreen(
     var widthText by rememberSaveable { mutableStateOf("40") }
     var dimUnitId by rememberSaveable { mutableStateOf("ft") }
 
+    // Irregular 4-sided mode
+    var sideAText by rememberSaveable { mutableStateOf("60") }
+    var sideBText by rememberSaveable { mutableStateOf("45") }
+    var sideCText by rememberSaveable { mutableStateOf("52") }
+    var sideDText by rememberSaveable { mutableStateOf("40") }
+    var diagonalText by rememberSaveable { mutableStateOf("") }
+    var irregularUnitId by rememberSaveable { mutableStateOf("ft") }
+
     // Mixed / Compound mode (3 unit slots)
     var compVal1 by rememberSaveable { mutableStateOf("1") }
     var compVal2 by rememberSaveable { mutableStateOf("10") }
@@ -130,9 +154,14 @@ fun LandConverterScreen(
     var compUnit2Id by rememberSaveable { mutableStateOf(defaultCompound.second) }
     var compUnit3Id by rememberSaveable { mutableStateOf(defaultCompound.third) }
 
-    // Optional valuation estimator
+    // Optional valuation estimator + taxes/brokerage
     var showCostEstimator by rememberSaveable { mutableStateOf(false) }
+    var includeCharges by rememberSaveable { mutableStateOf(false) }
     var rateText by rememberSaveable { mutableStateOf("") }
+    var stampDutyText by rememberSaveable { mutableStateOf(FormatUtils.formatPlainDecimal(taxPreset.stampDutyPct, 2)) }
+    var registrationText by rememberSaveable { mutableStateOf(FormatUtils.formatPlainDecimal(taxPreset.registrationPct, 2)) }
+    var brokerageText by rememberSaveable { mutableStateOf("0") }
+    var extraFeeText by rememberSaveable { mutableStateOf("0") }
 
     // Note & feedback
     var saveNote by rememberSaveable { mutableStateOf("") }
@@ -192,10 +221,26 @@ fun LandConverterScreen(
         LandUnitsData.DIMENSION_LENGTH_UNITS.find { it.id == dimUnitId }
             ?: LandUnitsData.DIMENSION_LENGTH_UNITS.first()
     }
+    val irrUnit = remember(irregularUnitId) {
+        LandUnitsData.DIMENSION_LENGTH_UNITS.find { it.id == irregularUnitId }
+            ?: LandUnitsData.DIMENSION_LENGTH_UNITS.first()
+    }
 
     val lengthFt = max(0.0, FormatUtils.parseNumericInput(lengthText) * dimUnit.toFeet)
     val widthFt = max(0.0, FormatUtils.parseNumericInput(widthText) * dimUnit.toFeet)
     val areaInputVal = max(0.0, FormatUtils.parseNumericInput(areaText))
+
+    val sideAFt = max(0.0, FormatUtils.parseNumericInput(sideAText) * irrUnit.toFeet)
+    val sideBFt = max(0.0, FormatUtils.parseNumericInput(sideBText) * irrUnit.toFeet)
+    val sideCFt = max(0.0, FormatUtils.parseNumericInput(sideCText) * irrUnit.toFeet)
+    val sideDFt = max(0.0, FormatUtils.parseNumericInput(sideDText) * irrUnit.toFeet)
+    val diagonalFt = diagonalText.trim()
+        .takeIf { it.isNotEmpty() }
+        ?.let { FormatUtils.parseNumericInput(it) * irrUnit.toFeet }
+        ?.takeIf { it > 0.0 }
+    val irregularResult = remember(sideAFt, sideBFt, sideCFt, sideDFt, diagonalFt) {
+        IrregularPlotMath.calculate(sideAFt, sideBFt, sideCFt, sideDFt, diagonalFt)
+    }
 
     val c1 = max(0.0, FormatUtils.parseNumericInput(compVal1))
     val c2 = max(0.0, FormatUtils.parseNumericInput(compVal2))
@@ -204,6 +249,7 @@ fun LandConverterScreen(
     val totalSqFt = when (inputMode) {
         "area" -> areaInputVal * fromUnit.toSqFt
         "dimensions" -> lengthFt * widthFt
+        "irregular" -> irregularResult.areaSqFt
         else -> (c1 * compUnit1.toSqFt) + (c2 * compUnit2.toSqFt) + (c3 * compUnit3.toSqFt)
     }
 
@@ -234,12 +280,41 @@ fun LandConverterScreen(
 
     val unitRatio = fromUnit.toSqFt / toUnit.toSqFt
     val rateValue = max(0.0, FormatUtils.parseNumericInput(rateText))
-    val totalCost = if (rateValue > 0.0) rateValue * effectiveInputValue else 0.0
-    val perimeterFt = 2.0 * (lengthFt + widthFt)
+    val basePlotCost = if (rateValue > 0.0) rateValue * effectiveInputValue else 0.0
+    val stampPct = if (includeCharges) max(0.0, FormatUtils.parseNumericInput(stampDutyText)) else 0.0
+    val regPct = if (includeCharges) max(0.0, FormatUtils.parseNumericInput(registrationText)) else 0.0
+    val brokPct = if (includeCharges) max(0.0, FormatUtils.parseNumericInput(brokerageText)) else 0.0
+    val extraFeeAmt = if (includeCharges) max(0.0, FormatUtils.parseNumericInput(extraFeeText)) else 0.0
+    val costBreakdown = remember(basePlotCost, stampPct, regPct, brokPct, extraFeeAmt) {
+        CostBreakdown(
+            basePlotValue = basePlotCost,
+            stampDutyPct = stampPct,
+            stampDutyAmount = basePlotCost * stampPct / 100.0,
+            registrationPct = regPct,
+            registrationAmount = basePlotCost * regPct / 100.0,
+            brokeragePct = brokPct,
+            brokerageAmount = basePlotCost * brokPct / 100.0,
+            extraFeeAmount = extraFeeAmt
+        )
+    }
+    val totalCost = if (includeCharges) costBreakdown.grandTotal else costBreakdown.basePlotValue
+    val perimeterFt = when (inputMode) {
+        "dimensions" -> 2.0 * (lengthFt + widthFt)
+        "irregular" -> irregularResult.perimeterFt
+        else -> 0.0
+    }
 
     fun buildInputSummary(): String = when (inputMode) {
         "area" -> "${FormatUtils.formatNumber(areaInputVal, 4)} ${fromUnit.label}"
         "dimensions" -> "$lengthText × $widthText ${dimUnit.id}"
+        "irregular" -> buildString {
+            append("$sideAText / $sideBText / $sideCText / $sideDText ${irrUnit.id}")
+            if (irregularResult.isExact && diagonalText.isNotBlank()) {
+                append(" (diag $diagonalText)")
+            } else {
+                append(" (approx.)")
+            }
+        }
         else -> listOf(
             c1 to compUnit1.shortLabel,
             c2 to compUnit2.shortLabel,
@@ -260,12 +335,13 @@ fun LandConverterScreen(
             primaryResultValue = FormatUtils.formatNumber(outputValue, precision),
             precision = precision,
             breakdownText = if (totalSqFt > 0.0) breakdownText else null,
-            perimeterText = if (inputMode == "dimensions") {
+            perimeterText = if (perimeterFt > 0.0) {
                 "${FormatUtils.formatNumber(perimeterFt, 2)} ft (${FormatUtils.formatNumber(perimeterFt * 0.3048, 2)} m)"
             } else null,
             ratePerUnit = if (rateValue > 0.0) rateValue else null,
             rateUnitLabel = fromUnit.label,
-            totalPrice = if (totalCost > 0.0) totalCost else null
+            totalPrice = if (totalCost > 0.0) totalCost else null,
+            costBreakdown = if (includeCharges && costBreakdown.hasExtras) costBreakdown else null
         )
     }
 
@@ -278,6 +354,9 @@ fun LandConverterScreen(
         compUnit1Id = defaults.first
         compUnit2Id = defaults.second
         compUnit3Id = defaults.third
+        val preset = LandUnitsData.getTaxPresetForState(next.id)
+        stampDutyText = FormatUtils.formatPlainDecimal(preset.stampDutyPct, 2)
+        registrationText = FormatUtils.formatPlainDecimal(preset.registrationPct, 2)
     }
 
     fun copyValue(text: String, key: String) {
@@ -335,20 +414,61 @@ fun LandConverterScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = null,
-                    tint = c.onSurfaceSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = strings.stateSelectorLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = c.onSurfaceSecondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        tint = c.onSurfaceSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = strings.stateSelectorLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.onSurfaceSecondary
+                    )
+                }
+
+                // Custom district ratio button
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (activeStateOverrideCount > 0) c.rowHighlight else c.surfaceSubtle)
+                        .border(
+                            1.dp,
+                            if (activeStateOverrideCount > 0) c.primaryAccent.copy(alpha = 0.45f) else c.border,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable(onClick = onOpenCustomRatio)
+                        .testTag("open_custom_ratio_button")
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = null,
+                        tint = if (activeStateOverrideCount > 0) c.resultText else c.primaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (activeStateOverrideCount > 0) {
+                            "${strings.customRatioButton} ($activeStateOverrideCount)"
+                        } else {
+                            strings.customRatioButton
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (activeStateOverrideCount > 0) c.resultText else c.onBackground,
+                        maxLines = 1
+                    )
+                }
             }
 
             UnitDropdownSelector(
@@ -406,7 +526,7 @@ fun LandConverterScreen(
 
         // Primary Converter Card
         SectionCard {
-            // Mode tabs (3 modes: Area | L × W | Mixed)
+            // Mode tabs (4 modes: Area | L × W | 4-Side | Mixed)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -427,6 +547,13 @@ fun LandConverterScreen(
                     selected = inputMode == "dimensions",
                     onClick = { inputMode = "dimensions" },
                     testTag = "mode_dimensions_tab",
+                    modifier = Modifier.weight(1f)
+                )
+                ModeTab(
+                    label = strings.modeIrregular,
+                    selected = inputMode == "irregular",
+                    onClick = { inputMode = "irregular" },
+                    testTag = "mode_irregular_tab",
                     modifier = Modifier.weight(1f)
                 )
                 ModeTab(
@@ -582,6 +709,48 @@ fun LandConverterScreen(
                     }
                 }
 
+                "irregular" -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IrregularPlotCard(
+                            sideAText = sideAText,
+                            onSideAChange = { sideAText = it },
+                            sideBText = sideBText,
+                            onSideBChange = { sideBText = it },
+                            sideCText = sideCText,
+                            onSideCChange = { sideCText = it },
+                            sideDText = sideDText,
+                            onSideDChange = { sideDText = it },
+                            diagonalText = diagonalText,
+                            onDiagonalChange = { diagonalText = it },
+                            measureUnitLabel = irrUnit.label,
+                            measureUnitId = irrUnit.id,
+                            measureUnitOptions = dimUnitOptions,
+                            onSelectMeasureUnit = { irregularUnitId = it },
+                            northFt = sideAFt,
+                            eastFt = sideBFt,
+                            southFt = sideCFt,
+                            westFt = sideDFt,
+                            diagonalFt = diagonalFt,
+                            result = irregularResult,
+                            strings = strings
+                        )
+
+                        if (irregularResult.hasAllSides && !irregularResult.isInvalidDiagonal) {
+                            ResultSummaryCard(
+                                label = strings.calculatedAreaLabel,
+                                primaryValue = "${FormatUtils.formatNumber(outputValue, precision)} ${toUnit.shortLabel}",
+                                subline = "${FormatUtils.formatNumber(totalSqFt, 2)} sq ft · ${FormatUtils.formatNumber(totalSqFt / LandUnitsData.SQFT_PER_SQM, 2)} sq m",
+                                breakdownTitle = strings.compoundBreakdownTitle,
+                                breakdownText = breakdownText,
+                                selectedLabel = "${toUnit.label} (${toUnit.shortLabel})",
+                                unitOptions = unitOptions,
+                                selectedId = toUnit.id,
+                                onSelectUnit = { toUnitId = it }
+                            )
+                        }
+                    }
+                }
+
                 else -> {
                     // Mixed / Compound unit input mode
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -649,16 +818,18 @@ fun LandConverterScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState())
                     )
                 }
-                "dimensions" -> {
-                    Text(
-                        text = "${strings.perimeterLabel}: ${FormatUtils.formatNumber(perimeterFt, 2)} ft (${FormatUtils.formatNumber(perimeterFt * 0.3048, 2)} m)",
-                        style = TextStyle(
-                            fontFamily = IbmPlexMono,
-                            fontSize = 12.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = c.onSurfaceSecondary
-                    )
+                "dimensions", "irregular" -> {
+                    if (perimeterFt > 0.0) {
+                        Text(
+                            text = "${strings.perimeterLabel}: ${FormatUtils.formatNumber(perimeterFt, 2)} ft (${FormatUtils.formatNumber(perimeterFt * 0.3048, 2)} m)",
+                            style = TextStyle(
+                                fontFamily = IbmPlexMono,
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = c.onSurfaceSecondary
+                        )
+                    }
                 }
                 else -> {
                     if (!breakdownText.isNullOrBlank()) {
@@ -687,90 +858,37 @@ fun LandConverterScreen(
                 color = c.onSurfaceSecondary
             )
 
-            // Optional Price Estimator
+            // Optional Price Estimator + Stamp Duty, Registration & Brokerage
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = c.borderSubtle)
             Spacer(modifier = Modifier.height(4.dp))
 
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showCostEstimator = !showCostEstimator }
-                    .testTag("toggle_price_estimator")
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = if (showCostEstimator) strings.hidePriceEstimator else strings.showPriceEstimator,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.primaryAccent
-                )
-            }
-
-            AnimatedVisibility(visible = showCostEstimator) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = strings.ratePerUnitLabel(fromUnit.label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = c.onSurfaceSecondary
-                    )
-                    MonoNumberField(
-                        value = rateText,
-                        onValueChange = { rateText = it },
-                        placeholder = stringResource(R.string.rate_hint),
-                        testTag = "price_rate_input"
-                    )
-                    if (totalCost > 0.0) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.surfaceSubtle)
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "${strings.estimatedTotalLabel} · ${FormatUtils.formatIndianShort(totalCost)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurfaceSecondary
-                            )
-                            Text(
-                                text = FormatUtils.formatINR(totalCost),
-                                style = TextStyle(
-                                    fontFamily = IbmPlexMono,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 18.sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = c.onBackground
-                            )
-                            if (totalSqFt > 0.0) {
-                                Text(
-                                    text = "${FormatUtils.formatINR(totalCost / totalSqFt)} / sq ft",
-                                    style = TextStyle(
-                                        fontFamily = IbmPlexMono,
-                                        fontSize = 12.sp,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = c.onSurfaceSecondary
-                                )
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = strings.rateEmptyHelper,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.onSurfaceTertiary
-                        )
-                    }
-                }
-            }
+            CostEstimatorSection(
+                expanded = showCostEstimator,
+                onToggleExpanded = { showCostEstimator = !showCostEstimator },
+                includeCharges = includeCharges,
+                onToggleIncludeCharges = { includeCharges = !includeCharges },
+                rateText = rateText,
+                onRateChange = { rateText = it },
+                stampDutyText = stampDutyText,
+                onStampDutyChange = { stampDutyText = it },
+                registrationText = registrationText,
+                onRegistrationChange = { registrationText = it },
+                brokerageText = brokerageText,
+                onBrokerageChange = { brokerageText = it },
+                extraFeeText = extraFeeText,
+                onExtraFeeChange = { extraFeeText = it },
+                stateName = activeState.name,
+                taxPreset = taxPreset,
+                onApplyStatePreset = {
+                    stampDutyText = FormatUtils.formatPlainDecimal(taxPreset.stampDutyPct, 2)
+                    registrationText = FormatUtils.formatPlainDecimal(taxPreset.registrationPct, 2)
+                },
+                fromUnitLabel = fromUnit.label,
+                totalSqFt = totalSqFt,
+                breakdown = costBreakdown,
+                strings = strings
+            )
 
             // Share & PDF Report quick actions
             Spacer(modifier = Modifier.height(10.dp))
@@ -853,6 +971,7 @@ fun LandConverterScreen(
                 onSave = {
                     val fallbackLabel = when (inputMode) {
                         "dimensions" -> "$lengthText×$widthText ${dimUnit.id} plot"
+                        "irregular" -> "4-side ${sideAText}/${sideBText}/${sideCText}/${sideDText} ${irrUnit.id}"
                         "compound" -> buildInputSummary()
                         else -> "${FormatUtils.formatNumber(effectiveInputValue, 2)} ${fromUnit.shortLabel} plot"
                     }
@@ -939,6 +1058,7 @@ fun LandConverterScreen(
         // State-wise Reference Comparison Table
         StateComparisonTable(
             activeStateId = stateId,
+            customOverrides = customOverrides,
             onSelectState = ::selectState,
             strings = strings
         )

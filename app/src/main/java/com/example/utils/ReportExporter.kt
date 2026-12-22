@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import com.example.data.LandUnitsData
 import com.example.data.SavedConversion
 import com.example.data.StateLandProfile
+import com.example.ui.components.CostBreakdown
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -29,7 +30,8 @@ data class PlotReportData(
     val perimeterText: String? = null,
     val ratePerUnit: Double? = null,
     val rateUnitLabel: String? = null,
-    val totalPrice: Double? = null
+    val totalPrice: Double? = null,
+    val costBreakdown: CostBreakdown? = null
 )
 
 object ReportExporter {
@@ -78,8 +80,27 @@ object ReportExporter {
         }
         if (data.totalPrice != null && data.totalPrice > 0.0) {
             appendLine()
-            appendLine("💰 *Estimated Plot Value*")
-            appendLine("Total: *${FormatUtils.formatINR(data.totalPrice)}* (${FormatUtils.formatIndianShort(data.totalPrice)})")
+            val cb = data.costBreakdown
+            if (cb != null && cb.hasExtras) {
+                appendLine("💰 *Estimated All-In Plot Cost*")
+                appendLine("• Base Value: ${FormatUtils.formatINR(cb.basePlotValue)}")
+                if (cb.stampDutyAmount > 0.0) {
+                    appendLine("• Stamp Duty (${FormatUtils.formatPlainDecimal(cb.stampDutyPct, 2)}%): ${FormatUtils.formatINR(cb.stampDutyAmount)}")
+                }
+                if (cb.registrationAmount > 0.0) {
+                    appendLine("• Registration (${FormatUtils.formatPlainDecimal(cb.registrationPct, 2)}%): ${FormatUtils.formatINR(cb.registrationAmount)}")
+                }
+                if (cb.brokerageAmount > 0.0) {
+                    appendLine("• Brokerage (${FormatUtils.formatPlainDecimal(cb.brokeragePct, 2)}%): ${FormatUtils.formatINR(cb.brokerageAmount)}")
+                }
+                if (cb.extraFeeAmount > 0.0) {
+                    appendLine("• Extra Fee: ${FormatUtils.formatINR(cb.extraFeeAmount)}")
+                }
+                appendLine("Total Payable: *${FormatUtils.formatINR(cb.grandTotal)}* (${FormatUtils.formatIndianShort(cb.grandTotal)})")
+            } else {
+                appendLine("💰 *Estimated Plot Value*")
+                appendLine("Total: *${FormatUtils.formatINR(data.totalPrice)}* (${FormatUtils.formatIndianShort(data.totalPrice)})")
+            }
             if (data.totalSqFt > 0.0) {
                 appendLine("Per Sq Ft: ${FormatUtils.formatINR(data.totalPrice / data.totalSqFt)}")
             }
@@ -200,17 +221,53 @@ object ReportExporter {
 
             // Valuation box if present
             if (data.totalPrice != null && data.totalPrice > 0.0) {
+                val cb = data.costBreakdown?.takeIf { it.hasExtras }
                 textPaint.color = textPrimary
                 textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 textPaint.textSize = 12.5f
-                canvas.drawText("Estimated Valuation (INR)", MARGIN, y, textPaint)
+                canvas.drawText(
+                    if (cb != null) "Estimated All-In Plot Cost (INR)" else "Estimated Valuation (INR)",
+                    MARGIN,
+                    y,
+                    textPaint
+                )
                 y += 10f
 
-                val valRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 56f)
+                val extraLines = buildList {
+                    if (cb != null) {
+                        add("Base Plot Value" to cb.basePlotValue)
+                        if (cb.stampDutyAmount > 0.0) add("Stamp Duty (${FormatUtils.formatPlainDecimal(cb.stampDutyPct, 2)}%)" to cb.stampDutyAmount)
+                        if (cb.registrationAmount > 0.0) add("Registration (${FormatUtils.formatPlainDecimal(cb.registrationPct, 2)}%)" to cb.registrationAmount)
+                        if (cb.brokerageAmount > 0.0) add("Brokerage (${FormatUtils.formatPlainDecimal(cb.brokeragePct, 2)}%)" to cb.brokerageAmount)
+                        if (cb.extraFeeAmount > 0.0) add("Extra / Mutation Fee" to cb.extraFeeAmount)
+                    }
+                }
+                val boxHeight = 56f + extraLines.size * 16f + if (extraLines.isNotEmpty()) 8f else 0f
+                val valRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + boxHeight)
                 fillPaint.color = rowAlt
                 canvas.drawRoundRect(valRect, 8f, 8f, fillPaint)
                 strokePaint.color = borderCol
                 canvas.drawRoundRect(valRect, 8f, 8f, strokePaint)
+
+                var lineY = y + 18f
+                if (extraLines.isNotEmpty()) {
+                    extraLines.forEach { (lbl, amt) ->
+                        textPaint.color = textSecondary
+                        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                        textPaint.textSize = 9.5f
+                        canvas.drawText(lbl, MARGIN + 14f, lineY, textPaint)
+                        textPaint.textAlign = Paint.Align.RIGHT
+                        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                        canvas.drawText(FormatUtils.formatINR(amt), PAGE_WIDTH - MARGIN - 14f, lineY, textPaint)
+                        textPaint.textAlign = Paint.Align.LEFT
+                        lineY += 16f
+                    }
+                    strokePaint.color = borderCol
+                    canvas.drawLine(MARGIN + 14f, lineY - 8f, PAGE_WIDTH - MARGIN - 14f, lineY - 8f, strokePaint)
+                    lineY += 12f
+                } else {
+                    lineY = y + 26f
+                }
 
                 textPaint.color = textPrimary
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
@@ -218,7 +275,7 @@ object ReportExporter {
                 canvas.drawText(
                     "${FormatUtils.formatINR(data.totalPrice)}  (${FormatUtils.formatIndianShort(data.totalPrice)})",
                     MARGIN + 14f,
-                    y + 26f,
+                    lineY,
                     textPaint
                 )
 
@@ -234,7 +291,7 @@ object ReportExporter {
                 textPaint.color = textSecondary
                 textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 textPaint.textSize = 10f
-                canvas.drawText(subRate, MARGIN + 14f, y + 44f, textPaint)
+                canvas.drawText(subRate, MARGIN + 14f, lineY + 18f, textPaint)
                 y = valRect.bottom + 24f
             }
 

@@ -86,8 +86,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AppStrings
 import com.example.data.ConverterTab
+import com.example.data.LandUnitsData
 import com.example.data.LocalizedStrings
 import com.example.ui.components.AboutUsSheet
+import com.example.ui.components.CustomUnitRatioSheet
 import com.example.ui.components.SavedEntriesSheet
 import com.example.ui.screens.GeneralConverterScreen
 import com.example.ui.screens.LandConverterScreen
@@ -122,10 +124,11 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
         // Navigate back from sheets or secondary tab to Land
         BackHandler(
             enabled = !state.showSplash &&
-                (state.drawerOpen || state.aboutOpen || state.activeTab != ConverterTab.LAND)
+                (state.drawerOpen || state.customRatioOpen || state.aboutOpen || state.activeTab != ConverterTab.LAND)
         ) {
             when {
                 state.drawerOpen -> viewModel.setDrawerOpen(false)
+                state.customRatioOpen -> viewModel.setCustomRatioOpen(false)
                 state.aboutOpen -> viewModel.setAboutOpen(false)
                 else -> {
                     viewModel.selectTab(ConverterTab.LAND)
@@ -306,10 +309,12 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
                                 LandConverterScreen(
                                     stateId = state.stateId,
                                     precision = state.precision,
+                                    customOverrides = state.customOverrides,
                                     strings = strings,
                                     reloadRequest = state.reloadRequest,
                                     onReloadConsumed = viewModel::consumeReloadRequest,
                                     onStateChange = viewModel::selectState,
+                                    onOpenCustomRatio = { viewModel.setCustomRatioOpen(true) },
                                     onPrecisionChange = viewModel::setPrecision,
                                     onShowMessage = viewModel::showToastMessage,
                                     onSaveEntry = { label, sId, sName, inVal, fId, fLbl, tId, tLbl, outVal, rate, price ->
@@ -403,6 +408,9 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
                     onReloadEntry = { entry ->
                         viewModel.reloadEntry(entry, strings.reloadedMessage)
                     },
+                    onUpdateEntry = { id, newLabel, newRate ->
+                        viewModel.updateSavedEntry(id, newLabel, newRate, strings.entryUpdatedMsg)
+                    },
                     onDelete = viewModel::deleteEntry,
                     onClearAll = viewModel::clearAllEntries,
                     onExportCsv = { viewModel.exportEntriesToCsv() },
@@ -412,6 +420,27 @@ fun BhumiScaleApp(viewModel: BhumiScaleViewModel) {
                             viewModel.showToastMessage(strings.pdfShareError)
                         }
                     }
+                )
+            }
+
+            if (state.customRatioOpen) {
+                val baseState = remember(state.stateId) { LandUnitsData.getStateById(state.stateId) }
+                CustomUnitRatioSheet(
+                    baseState = baseState,
+                    overrides = state.customOverrides,
+                    strings = strings,
+                    onDismiss = { viewModel.setCustomRatioOpen(false) },
+                    onSaveOverride = { sId, uId, sqFt, note ->
+                        viewModel.saveCustomOverride(
+                            stateId = sId,
+                            unitId = uId,
+                            toSqFt = sqFt,
+                            districtNote = note,
+                            confirmationMessage = strings.customRatioSavedMsg
+                        )
+                    },
+                    onRemoveOverride = viewModel::removeCustomOverride,
+                    onResetStateOverrides = viewModel::resetStateOverrides
                 )
             }
 

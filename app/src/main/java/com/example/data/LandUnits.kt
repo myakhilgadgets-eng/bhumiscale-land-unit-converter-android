@@ -40,6 +40,11 @@ data class ScaleBenchmark(
     val sqFt: Double
 )
 
+data class StateTaxPreset(
+    val stampDutyPct: Double,
+    val registrationPct: Double
+)
+
 object LandUnitsData {
 
     val FEATURED_STATE_IDS = listOf(
@@ -419,8 +424,74 @@ object LandUnitsData {
         )
     )
 
+    val COMMON_BIGHA_SQFT_PRESETS = listOf(
+        "27,225" to 27225.0,
+        "27,220" to 27220.0,
+        "17,424" to 17424.0,
+        "14,400" to 14400.0,
+        "13,612.5" to 13612.5,
+        "12,000" to 12000.0,
+        "10,890" to 10890.0,
+        "9,075" to 9075.0,
+        "8,712" to 8712.0
+    )
+
+    fun getTaxPresetForState(stateId: String): StateTaxPreset = when (stateId) {
+        "maharashtra" -> StateTaxPreset(6.0, 1.0)
+        "gujarat" -> StateTaxPreset(4.9, 1.0)
+        "up" -> StateTaxPreset(7.0, 1.0)
+        "rajasthan" -> StateTaxPreset(6.0, 1.0)
+        "mp" -> StateTaxPreset(7.5, 3.0)
+        "bihar" -> StateTaxPreset(6.0, 2.0)
+        "wb" -> StateTaxPreset(6.0, 1.0)
+        "assam" -> StateTaxPreset(8.25, 2.0)
+        "punjab" -> StateTaxPreset(7.0, 1.0)
+        "karnataka" -> StateTaxPreset(5.6, 1.0)
+        "tamilnadu" -> StateTaxPreset(7.0, 2.0)
+        "ap_ts" -> StateTaxPreset(5.5, 0.5)
+        "kerala" -> StateTaxPreset(8.0, 2.0)
+        "odisha" -> StateTaxPreset(5.0, 2.0)
+        "uk_hp" -> StateTaxPreset(5.0, 2.0)
+        "jharkhand" -> StateTaxPreset(4.0, 3.0)
+        else -> StateTaxPreset(6.0, 1.0)
+    }
+
     fun getStateById(id: String): StateLandProfile =
         STATE_PROFILES.find { it.id == id } ?: STATE_PROFILES.first()
+
+    /**
+     * Returns a derived StateLandProfile with any user-saved district overrides applied.
+     */
+    fun applyOverrides(
+        state: StateLandProfile,
+        overrides: Map<String, CustomUnitOverride>
+    ): StateLandProfile {
+        if (overrides.isEmpty()) return state
+        val stateOverrides = overrides.values.filter { it.stateId == state.id }
+        if (stateOverrides.isEmpty()) return state
+
+        val byUnit = stateOverrides.associateBy { it.unitId }
+        val updatedUnits = state.units.map { unit ->
+            val ov = byUnit[unit.id]
+            if (ov != null && ov.toSqFt > 0.0 && ov.toSqFt.isFinite()) {
+                val customLabel = if (ov.districtNote.isNotBlank()) {
+                    "Custom · ${ov.districtNote}"
+                } else {
+                    "Custom ratio"
+                }
+                unit.copy(toSqFt = ov.toSqFt, note = customLabel)
+            } else {
+                unit
+            }
+        }
+        val bighaOverride = byUnit["bigha"] ?: byUnit["bigha_pucca"] ?: byUnit["vigha"]
+        val gunthaOverride = byUnit["guntha"] ?: byUnit["gunta"]
+        return state.copy(
+            bighaSqFt = bighaOverride?.toSqFt ?: state.bighaSqFt,
+            gunthaSqFt = gunthaOverride?.toSqFt ?: state.gunthaSqFt,
+            units = updatedUnits
+        )
+    }
 
     fun convertLandArea(value: Double, fromUnit: LandUnit, toUnit: LandUnit): Double {
         if (!value.isFinite()) return 0.0

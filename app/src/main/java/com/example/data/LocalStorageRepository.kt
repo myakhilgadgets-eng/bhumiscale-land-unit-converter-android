@@ -37,6 +37,15 @@ data class SavedConversion(
     val createdAtMillis: Long
 )
 
+data class CustomUnitOverride(
+    val stateId: String,
+    val unitId: String,
+    val toSqFt: Double,
+    val districtNote: String = ""
+) {
+    val key: String get() = "$stateId:$unitId"
+}
+
 data class UserPrefs(
     val isDarkTheme: Boolean = false,
     val lastStateId: String = "maharashtra",
@@ -54,6 +63,7 @@ class LocalStorageRepository(private val context: Context) {
         val PRECISION = intPreferencesKey("precision")
         val LANGUAGE = stringPreferencesKey("app_language")
         val SAVED_ENTRIES_JSON = stringPreferencesKey("saved_entries_json_v1")
+        val CUSTOM_OVERRIDES_JSON = stringPreferencesKey("custom_unit_overrides_v1")
     }
 
     val prefsFlow: Flow<UserPrefs> = context.bhumiDataStore.data.map { prefs ->
@@ -69,6 +79,10 @@ class LocalStorageRepository(private val context: Context) {
 
     val savedEntriesFlow: Flow<List<SavedConversion>> = context.bhumiDataStore.data.map { prefs ->
         decodeEntries(prefs[Keys.SAVED_ENTRIES_JSON])
+    }
+
+    val customOverridesFlow: Flow<Map<String, CustomUnitOverride>> = context.bhumiDataStore.data.map { prefs ->
+        decodeCustomOverrides(prefs[Keys.CUSTOM_OVERRIDES_JSON])
     }
 
     suspend fun setDarkTheme(isDark: Boolean) {
@@ -91,6 +105,11 @@ class LocalStorageRepository(private val context: Context) {
         val limited = entries.take(50)
         val encoded = encodeEntries(limited)
         context.bhumiDataStore.edit { it[Keys.SAVED_ENTRIES_JSON] = encoded }
+    }
+
+    suspend fun saveCustomOverrides(overrides: Map<String, CustomUnitOverride>) {
+        val encoded = encodeCustomOverrides(overrides)
+        context.bhumiDataStore.edit { it[Keys.CUSTOM_OVERRIDES_JSON] = encoded }
     }
 
     fun exportEntriesToCsvAndShare(entries: List<SavedConversion>): Boolean {
@@ -206,6 +225,46 @@ class LocalStorageRepository(private val context: Context) {
             }
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun encodeCustomOverrides(overrides: Map<String, CustomUnitOverride>): String {
+        val arr = JSONArray()
+        overrides.values.forEach { ov ->
+            val obj = JSONObject().apply {
+                put("stateId", ov.stateId)
+                put("unitId", ov.unitId)
+                put("toSqFt", ov.toSqFt)
+                put("districtNote", ov.districtNote)
+            }
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun decodeCustomOverrides(raw: String?): Map<String, CustomUnitOverride> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val arr = JSONArray(raw)
+            buildMap {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val sId = obj.optString("stateId")
+                    val uId = obj.optString("unitId")
+                    val sqFt = obj.optDouble("toSqFt", 0.0)
+                    if (sId.isNotBlank() && uId.isNotBlank() && sqFt > 0.0 && sqFt.isFinite()) {
+                        val ov = CustomUnitOverride(
+                            stateId = sId,
+                            unitId = uId,
+                            toSqFt = sqFt,
+                            districtNote = obj.optString("districtNote", "")
+                        )
+                        put(ov.key, ov)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 }

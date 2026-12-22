@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AppStrings
+import com.example.data.CustomUnitOverride
 import com.example.data.LandUnitCategory
 import com.example.data.LandUnitsData
 import com.example.data.LocalizedStrings
@@ -58,6 +59,7 @@ import com.example.utils.FormatUtils
 @Composable
 fun StateComparisonTable(
     activeStateId: String,
+    customOverrides: Map<String, CustomUnitOverride> = emptyMap(),
     onSelectState: (String) -> Unit,
     strings: LocalizedStrings = AppStrings.English,
     modifier: Modifier = Modifier
@@ -66,16 +68,18 @@ fun StateComparisonTable(
     var query by remember { mutableStateOf("") }
     var regionFilter by remember { mutableStateOf("All") }
 
-    val rows = remember(query, regionFilter) {
+    val rows = remember(query, regionFilter, customOverrides) {
         val q = query.trim().lowercase()
-        LandUnitsData.STATE_PROFILES.filter { state ->
-            if (state.id == "standard") return@filter false
-            if (regionFilter != "All" && state.region != regionFilter) return@filter false
-            if (q.isEmpty()) return@filter true
-            state.name.lowercase().contains(q) ||
-                state.region.lowercase().contains(q) ||
-                state.units.any { it.label.lowercase().contains(q) }
-        }
+        LandUnitsData.STATE_PROFILES
+            .filter { state ->
+                if (state.id == "standard") return@filter false
+                if (regionFilter != "All" && state.region != regionFilter) return@filter false
+                if (q.isEmpty()) return@filter true
+                state.name.lowercase().contains(q) ||
+                    state.region.lowercase().contains(q) ||
+                    state.units.any { it.label.lowercase().contains(q) }
+            }
+            .map { LandUnitsData.applyOverrides(it, customOverrides) }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {

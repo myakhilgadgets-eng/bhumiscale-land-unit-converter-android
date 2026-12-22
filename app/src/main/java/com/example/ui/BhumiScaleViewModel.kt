@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppLanguage
 import com.example.data.ConverterTab
+import com.example.data.CustomUnitOverride
 import com.example.data.LandUnitsData
 import com.example.data.LocalStorageRepository
 import com.example.data.SavedConversion
@@ -28,7 +29,9 @@ data class BhumiUiState(
     val stateId: String = "maharashtra",
     val precision: Int = 4,
     val savedEntries: List<SavedConversion> = emptyList(),
+    val customOverrides: Map<String, CustomUnitOverride> = emptyMap(),
     val drawerOpen: Boolean = false,
+    val customRatioOpen: Boolean = false,
     val showSplash: Boolean = true,
     val aboutOpen: Boolean = false,
     val reloadRequest: ReloadRequest? = null,
@@ -58,6 +61,11 @@ class BhumiScaleViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             repository.savedEntriesFlow.collect { entries ->
                 _uiState.update { it.copy(savedEntries = entries) }
+            }
+        }
+        viewModelScope.launch {
+            repository.customOverridesFlow.collect { overrides ->
+                _uiState.update { it.copy(customOverrides = overrides) }
             }
         }
     }
@@ -100,6 +108,10 @@ class BhumiScaleViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setDrawerOpen(open: Boolean) {
         _uiState.update { it.copy(drawerOpen = open) }
+    }
+
+    fun setCustomRatioOpen(open: Boolean) {
+        _uiState.update { it.copy(customRatioOpen = open) }
     }
 
     fun setAboutOpen(open: Boolean) {
@@ -182,6 +194,67 @@ class BhumiScaleViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(savedEntries = updated) }
         viewModelScope.launch {
             repository.saveEntries(updated)
+        }
+    }
+
+    fun updateSavedEntry(id: String, newLabel: String, newRatePerFromUnit: Double?, confirmationMessage: String) {
+        val updated = _uiState.value.savedEntries.map { entry ->
+            if (entry.id != id) {
+                entry
+            } else {
+                val recomputedTotal = if (newRatePerFromUnit != null && newRatePerFromUnit > 0.0) {
+                    newRatePerFromUnit * entry.inputValue
+                } else {
+                    null
+                }
+                entry.copy(
+                    label = newLabel,
+                    ratePerFromUnit = newRatePerFromUnit,
+                    totalPrice = recomputedTotal
+                )
+            }
+        }
+        _uiState.update { it.copy(savedEntries = updated, toastMessage = confirmationMessage) }
+        viewModelScope.launch {
+            repository.saveEntries(updated)
+        }
+    }
+
+    fun saveCustomOverride(
+        stateId: String,
+        unitId: String,
+        toSqFt: Double,
+        districtNote: String,
+        confirmationMessage: String
+    ) {
+        if (toSqFt <= 0.0 || !toSqFt.isFinite()) return
+        val ov = CustomUnitOverride(
+            stateId = stateId,
+            unitId = unitId,
+            toSqFt = toSqFt,
+            districtNote = districtNote
+        )
+        val updated = _uiState.value.customOverrides + (ov.key to ov)
+        _uiState.update { it.copy(customOverrides = updated, toastMessage = confirmationMessage) }
+        viewModelScope.launch {
+            repository.saveCustomOverrides(updated)
+        }
+    }
+
+    fun removeCustomOverride(stateId: String, unitId: String) {
+        val key = "$stateId:$unitId"
+        val updated = _uiState.value.customOverrides - key
+        _uiState.update { it.copy(customOverrides = updated) }
+        viewModelScope.launch {
+            repository.saveCustomOverrides(updated)
+        }
+    }
+
+    fun resetStateOverrides(stateId: String) {
+        val updated = _uiState.value.customOverrides.filterValues { it.stateId != stateId }
+        _uiState.update { it.copy(customOverrides = updated) }
+        viewModelScope.launch {
+            repository.saveCustomOverrides(updated)
         }
     }
 
