@@ -13,10 +13,10 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aistudio.bhumiscale.krmvqt"
+        applicationId = "com.akhileshchaudhari.bhumiscale"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
+        versionCode = 5
         versionName = "1.1"
     }
 

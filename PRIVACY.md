@@ -1,8 +1,8 @@
 # BhumiScale Privacy Policy
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
-This policy covers the Android app **BhumiScale** (package `com.aistudio.bhumiscale.krmvqt`).
+This policy covers the Android app **BhumiScale** (package `com.akhileshchaudhari.bhumiscale`).
 
 ## Data you enter
 BhumiScale has no account or sign-in. The developer does not collect or receive the values, notes, rates or saved entries you enter.
