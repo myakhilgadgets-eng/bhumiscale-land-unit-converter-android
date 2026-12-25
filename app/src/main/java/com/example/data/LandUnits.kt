@@ -81,7 +81,7 @@ object LandUnitsData {
             region = "National",
             defaultFrom = "acre",
             defaultTo = "sqft",
-            summary = "Standard revenue equivalents across India using the 27,225 sq ft pucca bigha reference.",
+            summary = "Common equivalents across India using the 27,225 sq ft pucca bigha reference.",
             bighaSqFt = 27225.0,
             bighaNote = "Pucca (standard) reference",
             gunthaSqFt = 1089.0,
@@ -187,7 +187,7 @@ object LandUnitsData {
             region = "Central",
             defaultFrom = "bigha",
             defaultTo = "sqft",
-            summary = "Standard MP revenue Bigha is 12,000 sq ft (20 Kattha of 600 sq ft each). Northern districts also reference Biswa.",
+            summary = "The common MP Bigha is 12,000 sq ft (20 Kattha of 600 sq ft each). Northern districts also reference Biswa.",
             bighaSqFt = 12000.0,
             bighaNote = "20 Kattha (600 sq ft each)",
             units = listOf(
@@ -365,7 +365,7 @@ object LandUnitsData {
             region = "East",
             defaultFrom = "guntha",
             defaultTo = "decimal",
-            summary = "Odisha revenue Guntha equals 1,742.4 sq ft (25 Guntha = 1 Acre), larger than Maharashtra/Karnataka Guntha.",
+            summary = "The Odisha Guntha equals 1,742.4 sq ft (25 Guntha = 1 Acre), larger than Maharashtra/Karnataka Guntha.",
             gunthaSqFt = 1742.4,
             units = listOf(
                 LandUnit("guntha", "Guntha (Odisha)", "guntha", 1742.4, LandUnitCategory.REGIONAL, "25 Guntha = 1 Acre"),

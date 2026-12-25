@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">BhumiScale</string>
-    <string name="workspace_tagline">Works offline · Indian revenue standards</string>
+    <string name="workspace_tagline">Works offline · Indian local standards</string>
     <string name="saved_button">Saved</string>
     <string name="saved_count_format">Saved (%1$d)</string>
     <string name="switch_to_light">Light</string>
@@ -13,7 +13,7 @@
     <string name="nav_weight">Weight</string>
     <string name="nav_temp">Temp</string>
     <string name="land_title">State-wise Indian Land Converter</string>
-    <string name="land_subtitle">Convert bigha, guntha, katha, cent, kanal, marla, sq ft, and acre using local revenue standards.</string>
+    <string name="land_subtitle">Convert bigha, guntha, katha, cent, kanal, marla, sq ft, and acre using local standards.</string>
     <string name="state_selector_label">State or region standard</string>
     <string name="mode_area">By Area</string>
     <string name="mode_dimensions">By L × W</string>
