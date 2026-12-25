@@ -49,6 +49,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -282,6 +283,8 @@ fun AboutUsSheet(
                     }
                 }
 
+                OfficialSources()
+
                 // Verification disclaimer block
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -408,4 +411,51 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private val OFFICIAL_SOURCES = listOf(
+    "Department of Land Resources (India)" to "https://dolr.gov.in",
+    "Maharashtra" to "https://bhulekh.mahabhumi.gov.in",
+    "Gujarat" to "https://anyror.gujarat.gov.in",
+    "Uttar Pradesh" to "https://upbhulekh.gov.in",
+    "Rajasthan" to "https://apnakhata.rajasthan.gov.in",
+    "Madhya Pradesh" to "https://mpbhulekh.gov.in",
+    "Bihar" to "https://biharbhumi.bihar.gov.in",
+    "West Bengal" to "https://banglarbhumi.gov.in",
+    "Assam" to "https://ilrms.assam.gov.in",
+    "Punjab" to "https://jamabandi.punjab.gov.in",
+    "Haryana" to "https://jamabandi.nic.in",
+    "Karnataka" to "https://landrecords.karnataka.gov.in",
+    "Tamil Nadu" to "https://eservices.tn.gov.in",
+    "Andhra Pradesh" to "https://meebhoomi.ap.gov.in",
+    "Telangana" to "https://bhubharati.telangana.gov.in",
+    "Kerala" to "https://entebhoomi.kerala.gov.in",
+    "Odisha" to "https://bhulekh.ori.nic.in",
+    "Uttarakhand" to "https://bhulekh.uk.gov.in",
+    "Himachal Pradesh" to "https://himbhoomilmk.nic.in",
+    "Jharkhand" to "https://jharbhoomi.jharkhand.gov.in",
+)
+
+@Composable
+private fun OfficialSources() {
+    val c = BhumiTheme.colors
+    val uriHandler = LocalUriHandler.current
+    Column {
+        Text(
+            text = "Official land record sources / आधिकारिक स्रोत",
+            style = MaterialTheme.typography.labelLarge,
+            color = c.onBackground
+        )
+        Text(
+            text = "BhumiScale is not a government app and does not represent any government entity. " +
+                "Unit sizes are commonly used values; verify with these official portals.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceSecondary
+        )
+        OFFICIAL_SOURCES.forEach { (name, url) ->
+            TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
+                Text(text = "$name: ${url.removePrefix("https://")}", color = c.primaryAccent)
+            }
+        }
+    }
 }

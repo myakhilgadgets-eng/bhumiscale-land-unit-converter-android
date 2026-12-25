@@ -125,7 +125,6 @@ fun LandConverterScreen(
     val activeStateOverrideCount = remember(baseState.id, customOverrides) {
         customOverrides.values.count { it.stateId == baseState.id }
     }
-    val taxPreset = remember(baseState.id) { LandUnitsData.getTaxPresetForState(baseState.id) }
     val defaultCompound = remember(activeState.id) { LandUnitsData.getCompoundDefaultUnits(activeState) }
 
     var inputMode by rememberSaveable { mutableStateOf("area") } // "area" | "dimensions" | "irregular" | "compound"
@@ -158,8 +157,8 @@ fun LandConverterScreen(
     var showCostEstimator by rememberSaveable { mutableStateOf(false) }
     var includeCharges by rememberSaveable { mutableStateOf(false) }
     var rateText by rememberSaveable { mutableStateOf("") }
-    var stampDutyText by rememberSaveable { mutableStateOf(FormatUtils.formatPlainDecimal(taxPreset.stampDutyPct, 2)) }
-    var registrationText by rememberSaveable { mutableStateOf(FormatUtils.formatPlainDecimal(taxPreset.registrationPct, 2)) }
+    var stampDutyText by rememberSaveable { mutableStateOf("") }
+    var registrationText by rememberSaveable { mutableStateOf("") }
     var brokerageText by rememberSaveable { mutableStateOf("0") }
     var extraFeeText by rememberSaveable { mutableStateOf("0") }
 
@@ -354,9 +353,8 @@ fun LandConverterScreen(
         compUnit1Id = defaults.first
         compUnit2Id = defaults.second
         compUnit3Id = defaults.third
-        val preset = LandUnitsData.getTaxPresetForState(next.id)
-        stampDutyText = FormatUtils.formatPlainDecimal(preset.stampDutyPct, 2)
-        registrationText = FormatUtils.formatPlainDecimal(preset.registrationPct, 2)
+        stampDutyText = ""
+        registrationText = ""
     }
 
     fun copyValue(text: String, key: String) {
@@ -879,11 +877,6 @@ fun LandConverterScreen(
                 extraFeeText = extraFeeText,
                 onExtraFeeChange = { extraFeeText = it },
                 stateName = activeState.name,
-                taxPreset = taxPreset,
-                onApplyStatePreset = {
-                    stampDutyText = FormatUtils.formatPlainDecimal(taxPreset.stampDutyPct, 2)
-                    registrationText = FormatUtils.formatPlainDecimal(taxPreset.registrationPct, 2)
-                },
                 fromUnitLabel = fromUnit.label,
                 totalSqFt = totalSqFt,
                 breakdown = costBreakdown,

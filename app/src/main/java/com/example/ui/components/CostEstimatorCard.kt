@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.LocalizedStrings
-import com.example.data.StateTaxPreset
 import com.example.ui.theme.BhumiTheme
 import com.example.ui.theme.IbmPlexMono
 import com.example.utils.FormatUtils
@@ -66,8 +65,6 @@ fun CostEstimatorSection(
     extraFeeText: String,
     onExtraFeeChange: (String) -> Unit,
     stateName: String,
-    taxPreset: StateTaxPreset,
-    onApplyStatePreset: () -> Unit,
     fromUnitLabel: String,
     totalSqFt: Double,
     breakdown: CostBreakdown,
@@ -139,28 +136,6 @@ fun CostEstimatorSection(
                                 color = if (includeCharges) c.resultText else c.onSurfaceSecondary
                             )
                         }
-
-                        if (includeCharges) {
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onApplyStatePreset)
-                                    .testTag("apply_state_tax_preset")
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${taxPreset.stampDutyPct}% / ${taxPreset.registrationPct}%",
-                                    style = TextStyle(
-                                        fontFamily = IbmPlexMono,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.primaryAccent
-                                    )
-                                )
-                            }
-                        }
                     }
 
                     AnimatedVisibility(visible = includeCharges) {
@@ -185,7 +160,7 @@ fun CostEstimatorSection(
                                     label = strings.stampDutyLabel,
                                     value = stampDutyText,
                                     onValueChange = onStampDutyChange,
-                                    placeholder = "${taxPreset.stampDutyPct}",
+                                    placeholder = "0",
                                     testTag = "stamp_duty_input",
                                     modifier = Modifier.weight(1f)
                                 )
@@ -193,7 +168,7 @@ fun CostEstimatorSection(
                                     label = strings.registrationLabel,
                                     value = registrationText,
                                     onValueChange = onRegistrationChange,
-                                    placeholder = "${taxPreset.registrationPct}",
+                                    placeholder = "0",
                                     testTag = "registration_fee_input",
                                     modifier = Modifier.weight(1f)
                                 )
